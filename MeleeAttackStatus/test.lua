@@ -13,7 +13,10 @@ end
 reset()
 local G = setmetatable({
   GetTime = function() return now end,
-  UnitGUID = function(u) return u == "player" and "Player-1" or nil end,
+  UnitGUID = function(u)
+    if u == "player" then return "Player-1" end
+    if u == "target" and S.target then return S.target.guid or "Mob-1" end
+  end,
   UnitClass = function() return "Rogue", "ROGUE" end,
   ERR_BADATTACKFACING = "You are facing the wrong way!",
   ERR_BADATTACKPOS = "You are too far away!",
@@ -150,7 +153,7 @@ local function said(label, want)
   print(("%-48s %-44s %s"):format("  voice: " .. label, got == "" and "(silent)" or got, ok and "ok" or ("FAIL, want: " .. (want == "" and "(silent)" or want))))
   for i = #played, 1, -1 do played[i] = nil end
 end
-said("earlier scenarios: facing error, gouged target", "notfacing.mp3@Master stopattacking.mp3@Master")
+said("earlier scenarios: facing, gouge, group aggro gained then lost", "notfacing.mp3@Master stopattacking.mp3@Master tanking.mp3@Master nottanking.mp3@Master")
 reset()
 S.dead = false
 S.autoAttack = true
@@ -235,5 +238,53 @@ G.aura_env.config = { voice = false }
 S.target.debuffs = { "Gouge" }
 ev("FRAME_UPDATE")
 said("all voice switched off", "")
+
+-- ---- "Tanking" / "Not tanking" ----
+G.aura_env.config = {}
+reset()
+S.autoAttack = true
+S.group, S.party = true, 1
+S.threat = { player = { value = 500 }, party1 = { value = 900, tanking = true } }
+ev("PLAYER_REGEN_DISABLED")
+ev("PLAYER_ENTER_COMBAT")
+said("group fight starts, tank has aggro", "")
+S.threat = { player = { value = 1000, tanking = true }, party1 = { value = 900 } }
+ev("UNIT_THREAT_LIST_UPDATE", "target")
+ev("FRAME_UPDATE")
+said("I pull aggro", "tanking.mp3@Master")
+ev("UNIT_THREAT_LIST_UPDATE", "target")
+ev("FRAME_UPDATE")
+said("still tanking", "")
+S.threat = { player = { value = 1000 }, party1 = { value = 1200, tanking = true } }
+ev("UNIT_THREAT_LIST_UPDATE", "target")
+ev("FRAME_UPDATE")
+said("tank taunts it back", "nottanking.mp3@Master")
+S.target = { hostile = true, dead = false, debuffs = {}, guid = "Mob-2" }
+S.threat = { player = { value = 300, tanking = true }, party1 = { value = 100 } }
+ev("PLAYER_TARGET_CHANGED")
+said("switch to a mob that is on me (quiet)", "")
+S.target.guid = "Mob-1"
+S.threat = { player = { value = 1000 }, party1 = { value = 1200, tanking = true } }
+ev("PLAYER_TARGET_CHANGED")
+said("switch back to the tank's mob (quiet)", "")
+S.combat = false
+ev("PLAYER_REGEN_ENABLED")
+S.combat = true
+S.threat = { player = { value = 50, tanking = true }, party1 = { value = 10 } }
+ev("PLAYER_REGEN_DISABLED")
+said("new fight, I have aggro on the first target", "tanking.mp3@Master")
+G.aura_env.config = { tanking = false }
+S.threat = { player = { value = 50 }, party1 = { value = 100, tanking = true } }
+ev("UNIT_THREAT_LIST_UPDATE", "target")
+ev("FRAME_UPDATE")
+said("tanking voice switched off", "")
+G.aura_env.config = {}
+S.group, S.party = false, 0
+S.threat = { player = { value = 50, tanking = true } }
+S.combat = false
+ev("PLAYER_REGEN_ENABLED")
+S.combat = true
+ev("PLAYER_REGEN_DISABLED")
+said("solo (always tanking): quiet", "")
 print(fails == 0 and "OK: all scenarios pass" or (fails .. " FAILED"))
 os.exit(fails == 0 and 0 or 1)

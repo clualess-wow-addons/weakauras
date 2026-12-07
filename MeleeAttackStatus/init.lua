@@ -24,7 +24,9 @@
 --   "Not facing"     auto-attacking while the server says you face the wrong way
 --   "Stop attacking" BREAKING CC!
 --   "Not attacking"  auto-attack stopped mid-fight and stayed off 1.5 s while the target is in melee range
--- No voice for the rest (NO TARGET, EVADING/IMMUNE, NO CONTROL, stealth, bandage, HOLD CC, threat).
+--   "Tanking" / "Not tanking"  in a group, when you gain or lose aggro on your target (also "Tanking" when you
+--                    already have aggro on the first target of a fight); switching targets is silent
+-- No voice for the rest (NO TARGET, EVADING/IMMUNE, NO CONTROL, stealth, bandage, HOLD CC).
 local e = aura_env
 
 e.playerGUID = UnitGUID("player")
@@ -156,6 +158,8 @@ local VOICE = {
     notfacing = { file = "notfacing.mp3" },                        -- swings fail because you face the wrong way
     stopattacking = { file = "stopattacking.mp3", dbm = "stopattack" }, -- auto-attacking a CC'd target
     notattacking = { file = "notattacking.mp3" },                  -- auto-attack dropped in combat, target in melee range
+    tanking = { file = "tanking.mp3", option = "tanking" },         -- you gained aggro on your target (group only)
+    nottanking = { file = "nottanking.mp3", option = "tanking" },   -- you lost aggro on your target (group only)
 }
 local DELAY = { outofrange = 0.3, notfacing = 0, stopattacking = 0, notattacking = 1.5 }
 local FLASH = 1.5 -- seconds an alert flashes after it starts, like a DBM special warning
@@ -163,8 +167,8 @@ local QUIET = 3   -- an alert that ended less than this many seconds ago is not 
 
 local function speak(key)
     local c = e.config or {}
-    if c.voice == false or c[key] == false then return end
     local v = VOICE[key]
+    if c.voice == false or c[v.option or key] == false then return end
     local willPlay = PlaySoundFile(SOUND_DIR .. v.file, "Master")
     if not willPlay and v.dbm then
         PlaySoundFile("Interface\\AddOns\\DBM-VPVEM\\" .. v.dbm .. ".ogg", "Master")
@@ -205,7 +209,7 @@ function e.Refresh(allstates, now)
     if UnitIsDeadOrGhost("player")
         or not (UnitAffectingCombat("player") or e.attacking or e.shooting) then
         e.segN = 0
-        for key in pairs(VOICE) do alert(key, false, now) end
+        for key in pairs(DELAY) do alert(key, false, now) end
         allstates:Remove("")
         return
     end
@@ -268,9 +272,20 @@ function e.Refresh(allstates, now)
         if e.tanking then color = "ff3333"
         elseif pct >= 80 then color = "ff7f00"
         elseif pct >= 50 then color = YELLOW end
-        add(string.format("%d%% THREAT", pct), color)
-        -- solo you always tank; the tag only means something in a group or raid
+        add(string.format("%d%% THREAT", math.floor(pct)), color)
+        -- solo you always tank; the tag and the voice only mean something in a group or raid
         if e.tanking and IsInGroup() then add("TANKING", "a335ee", "3d1758") end
+        if IsInGroup() then
+            local guid = UnitGUID("target")
+            if guid ~= e.tankGUID then
+                -- new target: remember its state quietly, except aggro on the first target of the fight
+                if not e.tankGUID and e.tanking then speak("tanking") end
+                e.tankGUID, e.wasTanking = guid, e.tanking
+            elseif e.tanking ~= e.wasTanking then
+                e.wasTanking = e.tanking
+                speak(e.tanking and "tanking" or "nottanking")
+            end
+        end
     end
 
     allstates:Update("", { show = true })

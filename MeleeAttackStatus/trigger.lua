@@ -15,6 +15,8 @@ function(allstates, event, ...)
         if UnitAffectingCombat("player") then e.droppedAt = now end
     elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
         e.droppedAt = nil
+        e.tankGUID, e.wasTanking = nil, nil -- a new fight starts the tanking voice from scratch
+        e.threatDirty = true
     elseif event == "START_AUTOREPEAT_SPELL" then
         e.shooting = true
     elseif event == "STOP_AUTOREPEAT_SPELL" then

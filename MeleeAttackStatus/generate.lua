@@ -60,7 +60,7 @@ local data = {
   actions = { init = { do_custom = true, custom = W.read(DIR .. "/init.lua") }, start = {}, finish = {} },
   animation = { start = none, main = none, finish = none },
   conditions = {},
-  config = { voice = true, outofrange = true, notfacing = true, stopattacking = true, notattacking = true },
+  config = { voice = true, outofrange = true, notfacing = true, stopattacking = true, notattacking = true, tanking = true },
   authorOptions = {
     { type = "toggle", key = "voice", name = "Voice alerts", default = true, width = 2, useDesc = true,
       desc = "Speak important alerts once when they start, like DBM. Needs the clips in Interface\\AddOns\\ClualessWeakAuras\\sounds (see README); falls back to DBM's VEM voice pack where it has a matching line." },
@@ -68,6 +68,7 @@ local data = {
     { type = "toggle", key = "notfacing", name = "\"Not facing\"", default = true, width = 1, useDesc = false },
     { type = "toggle", key = "stopattacking", name = "\"Stop attacking\" (breaking CC)", default = true, width = 1, useDesc = false },
     { type = "toggle", key = "notattacking", name = "\"Not attacking\" (auto-attack dropped)", default = true, width = 1, useDesc = false },
+    { type = "toggle", key = "tanking", name = "\"Tanking\" / \"Not tanking\" (in a group)", default = true, width = 1, useDesc = false },
   },
   information = {},
   subRegions = { { type = "subbackground" } },
