@@ -28,6 +28,7 @@ local G = setmetatable({
   C_UnitAuras = { GetAuraDataByIndex = function(unit, i) local n = S.target and S.target.debuffs[i] return n and { name = n } end },
   GetActionInfo = function() return nil end,
   IsActionInRange = function() return nil end,
+  CheckInteractDistance = function(unit, index) return S.target ~= nil and S.within10 ~= false end,
   PlaySoundFile = function(path, channel)
     local file = path:match("[^\\]+$")
     local exists = not (S.missingClips and path:find("ClualessWeakAuras", 1, true)) and (path:find("ClualessWeakAuras", 1, true) or S.dbmInstalled)
@@ -286,5 +287,38 @@ ev("PLAYER_REGEN_ENABLED")
 S.combat = true
 ev("PLAYER_REGEN_DISABLED")
 said("solo (always tanking): quiet", "")
+
+-- ---- warrior range: Heroic Strike lies (true at any distance, as seen in game) ----
+local W = setmetatable({
+  UnitClass = function() return "Warrior", "WARRIOR" end,
+  C_Spell = {
+    IsCurrentSpell = G.C_Spell.IsCurrentSpell,
+    IsSpellInRange = function(spell)
+      if spell == "Heroic Strike" then return true end
+      if spell == "Hamstring" then if S.stance == "defensive" then return nil end return S.inMelee end
+      if spell == "Sunder Armor" then return S.inMelee end
+    end,
+  },
+}, { __index = G })
+W.aura_env = {}
+assert(load(readf(dir .. "/init.lua"), "=warrior", "t", W))()
+local function range(label, want)
+  local got = W.aura_env.InMelee(now)
+  local ok = got == want
+  if not ok then fails = fails + 1 end
+  print(("%-48s %-44s %s"):format("  warrior: " .. label, tostring(got), ok and "ok" or ("FAIL, want: " .. tostring(want))))
+end
+reset()
+S.inMelee, S.within10 = true, true
+range("in melee", true)
+S.inMelee, S.within10 = false, true
+range("7 yards (Hamstring says out, HS would say in)", false)
+S.inMelee, S.within10 = false, false
+range("15 yards (10-yard check)", false)
+S.stance, S.inMelee, S.within10 = "defensive", false, true
+range("Hamstring unusable in stance -> Sunder Armor", false)
+S.inMelee = true
+range("defensive stance, in melee", true)
+S.stance = nil
 print(fails == 0 and "OK: all scenarios pass" or (fails .. " FAILED"))
 os.exit(fails == 0 and 0 or 1)

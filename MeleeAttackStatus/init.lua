@@ -11,9 +11,10 @@
 --   HOLD CC           not attacking a target in crowd control that damage breaks (good)
 --   NOT ATTACKING     auto-attack is off
 -- Problems (added after ATTACKING / NOT ATTACKING):
---   OUT OF RANGE      not in melee range: range of your class's melee ability (Sinister Strike, Heroic Strike,
---                     Raptor Strike, Claw/Maul, Stormstrike), else of the Attack button on your bars, else the
---                     server's "You are too far away!" error
+--   OUT OF RANGE      not in melee range: farther than ~10 yards (CheckInteractDistance), else out of range of
+--                     your class's instant melee ability (Sinister Strike, Hamstring/Sunder Armor..., Wing Clip,
+--                     Claw/Bash, Stormstrike), else of the Attack button on your bars, else the server's
+--                     "You are too far away!" error
 --   NOT FACING        the server said "You are facing the wrong way!" / "Target needs to be in front of you."
 --                     (the game has no facing check for addons; it clears on your next swing or after one swing
 --                     interval without the error)
@@ -31,12 +32,17 @@ local e = aura_env
 
 e.playerGUID = UnitGUID("player")
 local _, class = UnitClass("player")
+-- Instant melee abilities only: "on next swing" abilities (Heroic Strike, Cleave, Raptor Strike, Maul) report
+-- in range at any distance on Era (seen in game 2026-12-07: Heroic Strike true at 10+ yards).
+-- The first one the game answers for is used, so stance-locked ones are backed up by others.
 e.meleeSpells = ({
-    ROGUE = { "Sinister Strike" },
-    WARRIOR = { "Heroic Strike" },
-    HUNTER = { "Raptor Strike", "Wing Clip" },
-    DRUID = { "Claw", "Maul" },
+    ROGUE = { "Sinister Strike", "Kick", "Gouge" },
+    WARRIOR = { "Hamstring", "Sunder Armor", "Rend", "Overpower", "Pummel", "Bloodthirst", "Mortal Strike",
+        "Shield Bash", "Revenge" },
+    HUNTER = { "Wing Clip", "Mongoose Bite" },
+    DRUID = { "Claw", "Rake", "Shred", "Bash" },
     SHAMAN = { "Stormstrike" },
+    PALADIN = {},
 })[class] or {}
 
 local function set(...)
@@ -99,6 +105,8 @@ end
 
 -- true / false, or nil when nothing can tell
 local function inMelee(now)
+    -- farther than ~10 yards is out of melee for sure (works on attackable targets in combat too)
+    if CheckInteractDistance and CheckInteractDistance("target", 3) == false then return false end
     local spellRange = C_Spell and C_Spell.IsSpellInRange
     for _, spell in ipairs(e.meleeSpells) do
         local r
@@ -117,6 +125,7 @@ local function inMelee(now)
     end
     return nil
 end
+e.InMelee = inMelee -- for the offline test
 
 -- threat on your target (raid, or party + pets + you)
 local raid, raidpet, party, partypet = {}, {}, {}, {}
