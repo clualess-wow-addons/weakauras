@@ -10,7 +10,7 @@ local data = {
   id = "Threat Rank on Portrait",
   uid = "Tc2RankPort",
   regionType = "text",
-  desc = "Your place on the threat table (1 = you have aggro) on the player portrait, ranked like ThreatClassic2.",
+  desc = "Your place on your target's threat table (1 = you have aggro) on the target portrait, ranked like ThreatClassic2.",
   displayText = "%n",
   displayText_format_n_format = "none",
   customTextUpdate = "event",
@@ -26,20 +26,20 @@ local data = {
   shadowXOffset = 1,
   shadowYOffset = -1,
   anchorFrameType = "SELECTFRAME",
-  anchorFrameFrame = "PlayerPortrait",
+  anchorFrameFrame = "TargetFramePortrait",
   anchorFrameParent = false,
   selfPoint = "CENTER",
   anchorPoint = "CENTER",
   xOffset = 0,
   yOffset = 0,
-  frameStrata = 4, -- MEDIUM: above the player frame (LOW)
+  frameStrata = 4, -- MEDIUM: above the target frame (LOW)
   triggers = {
     {
       trigger = {
         type = "custom",
         custom_type = "stateupdate",
         check = "event",
-        events = "PLAYER_TARGET_CHANGED UNIT_TARGET:target UNIT_THREAT_LIST_UPDATE:target GROUP_ROSTER_UPDATE "
+        events = "PLAYER_TARGET_CHANGED UNIT_THREAT_LIST_UPDATE:target GROUP_ROSTER_UPDATE "
           .. "PLAYER_REGEN_DISABLED PLAYER_REGEN_ENABLED PLAYER_ENTERING_WORLD FRAME_UPDATE",
         onUpdateThrottle = 0.2,
         custom = W.read(DIR .. "/trigger.lua"),

@@ -48,7 +48,7 @@ W.player.threat = nil
 check("not on the threat table -> hidden", nil)
 W.player.threat = { pct = 80, value = 4000 }
 W.target = { friend = true }; W.targettarget = mob
-check("friendly target, hostile targettarget", 2)
+check("friendly target, hostile targettarget -> hidden (target only)", nil)
 W.target = { friend = true }; W.targettarget = nil
 check("friendly target, no hostile targettarget -> hidden", nil)
 raid = true

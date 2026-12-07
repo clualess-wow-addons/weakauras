@@ -1,7 +1,7 @@
--- Threat Rank on Portrait: your place on the threat table (1 = you have aggro), drawn on the player portrait.
--- Same rules as ThreatClassic2 2.80 (core/core.lua), so the number matches your position in its bar list:
---  * mob: your target if it is hostile, else your target's target if that is hostile, else your target
---    (UpdatePlayerTarget).
+-- Threat Rank on Portrait: your place on your target's threat table (1 = you have aggro), drawn on the target
+-- portrait. Ranked with ThreatClassic2 2.80's rules (core/core.lua), so the number matches its bar list:
+--  * mob: your current target, only when it is hostile (ThreatClassic2 also falls back to your target's target;
+--    left out here because the number sits on your target's portrait).
 --  * units: in a raid raid1..N and their pets, otherwise party1..4 and their pets plus you and your pet
 --    (CheckStatus). Pets count, like in ThreatClassic2's list.
 --  * per unit: UnitDetailedThreatSituation(unit, mob); the unit holding aggro counts as 100 %
@@ -19,8 +19,6 @@ end
 
 function e.PickMob()
     if hostile("target") then return "target" end
-    if hostile("targettarget") then return "targettarget" end
-    return "target"
 end
 
 local pcts, values = {}, {}
@@ -42,8 +40,8 @@ for i = 1, 40 do raid[i], raidpet[i] = "raid" .. i, "raidpet" .. i end
 for i = 1, 4 do party[i], partypet[i] = "party" .. i, "partypet" .. i end
 
 function e.Rank()
-    mob = e.mob or "target"
-    if not UnitExists(mob) then return nil end
+    mob = e.mob
+    if not mob or not UnitExists(mob) then return nil end
     n, me = 0, nil
     if IsInRaid() then
         for i = 1, GetNumGroupMembers() do
