@@ -8,8 +8,13 @@ function(allstates, event, ...)
     local now = GetTime()
     if event == "PLAYER_ENTER_COMBAT" then -- auto-attack switched on
         e.attacking = true
+        e.droppedAt = nil
     elseif event == "PLAYER_LEAVE_COMBAT" then -- auto-attack switched off
         e.attacking = false
+        -- stopped mid-fight (Gouge, target died, a macro without /startattack...): "Not attacking" may speak
+        if UnitAffectingCombat("player") then e.droppedAt = now end
+    elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
+        e.droppedAt = nil
     elseif event == "START_AUTOREPEAT_SPELL" then
         e.shooting = true
     elseif event == "STOP_AUTOREPEAT_SPELL" then

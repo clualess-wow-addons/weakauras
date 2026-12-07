@@ -3,6 +3,7 @@ local dir = arg[1] or arg[0]:match("^(.*)/") or "."
 local function readf(p) local f = assert(io.open(p)) local s = f:read("a") f:close() return s end
 
 local now = 100
+local played = {}
 local S -- fake world
 local function reset()
   S = { combat = true, autoAttack = false, control = true, dead = false, stealth = false, channel = nil,
@@ -24,6 +25,12 @@ local G = setmetatable({
   C_UnitAuras = { GetAuraDataByIndex = function(unit, i) local n = S.target and S.target.debuffs[i] return n and { name = n } end },
   GetActionInfo = function() return nil end,
   IsActionInRange = function() return nil end,
+  PlaySoundFile = function(path, channel)
+    local file = path:match("[^\\]+$")
+    local exists = not (S.missingClips and path:find("ClualessWeakAuras", 1, true)) and (path:find("ClualessWeakAuras", 1, true) or S.dbmInstalled)
+    if exists then played[#played + 1] = file .. "@" .. channel end
+    return exists and true or false
+  end,
   UnitExists = function(u) if u == "target" then return S.target ~= nil end return S.threat[u] ~= nil end,
   UnitCanAttack = function(_, u) return u == "target" and S.target and S.target.hostile end,
   UnitIsDeadOrGhost = function(u) if u == "player" then return S.dead end return S.target and S.target.dead end,
@@ -134,5 +141,99 @@ ev("UNIT_THREAT_LIST_UPDATE", "target")
 check("threat update, next 0.1 s tick: 90% of tank", "ATTACKING, 90% THREAT")
 S.dead = true
 check("I died", "(hidden)")
+
+-- ---- voice alerts ----
+local function said(label, want)
+  local got = table.concat(played, " ")
+  local ok = got == want
+  if not ok then fails = fails + 1 end
+  print(("%-48s %-44s %s"):format("  voice: " .. label, got == "" and "(silent)" or got, ok and "ok" or ("FAIL, want: " .. (want == "" and "(silent)" or want))))
+  for i = #played, 1, -1 do played[i] = nil end
+end
+said("earlier scenarios: facing error, gouged target", "notfacing.mp3@Master stopattacking.mp3@Master")
+reset()
+S.dead = false
+S.autoAttack = true
+ev("STATUS")
+ev("PLAYER_REGEN_DISABLED")
+ev("PLAYER_ENTER_COMBAT")
+said("start of fight, in melee", "")
+S.inMelee = false
+ev("FRAME_UPDATE")
+said("just left melee range (waits 0.3 s)", "")
+now = now + 0.35
+check("out of range 0.35 s", "ATTACKING, OUT OF RANGE, 100% THREAT")
+said("out of range for 0.35 s", "outofrange.mp3@Master")
+now = now + 5
+ev("FRAME_UPDATE")
+said("still out of range 5 s later (no repeat)", "")
+local seg = G.aura_env
+assert(seg.segUntil[2] and seg.segUntil[2] < now, "flash should have ended")
+S.inMelee = true
+ev("FRAME_UPDATE")
+now = now + 1
+S.inMelee = false
+ev("FRAME_UPDATE")
+now = now + 0.4
+ev("FRAME_UPDATE")
+said("out again 1 s after coming back (quiet 3 s)", "")
+S.inMelee = true
+ev("FRAME_UPDATE")
+now = now + 4
+S.inMelee = false
+ev("FRAME_UPDATE")
+now = now + 0.4
+ev("FRAME_UPDATE")
+said("out again 4 s later", "outofrange.mp3@Master")
+assert(seg.segUntil[2] and seg.segUntil[2] > now, "should flash right after the alert starts")
+S.inMelee = true
+ev("UI_ERROR_MESSAGE", 254, "You are facing the wrong way!")
+said("facing the wrong way", "notfacing.mp3@Master")
+ev("COMBAT_LOG_EVENT_UNFILTERED", now, "SWING_DAMAGE", false, "Player-1")
+S.target.debuffs = { "Sap" }
+ev("FRAME_UPDATE")
+said("auto-attacking a sapped target", "stopattacking.mp3@Master")
+S.target.debuffs = {}
+S.autoAttack = false
+ev("PLAYER_LEAVE_COMBAT")
+now = now + 1
+ev("FRAME_UPDATE")
+said("auto-attack dropped, 1 s", "")
+now = now + 0.6
+check("auto-attack dropped, 1.6 s", "NOT ATTACKING, 100% THREAT")
+said("auto-attack dropped, 1.6 s", "notattacking.mp3@Master")
+S.inMelee = false
+now = now + 5
+ev("FRAME_UPDATE")
+said("not attacking while out of range", "")
+-- a fresh pull where you have not attacked yet: no nagging
+S.combat = false
+ev("PLAYER_REGEN_ENABLED")
+S.combat, S.inMelee = true, true
+ev("PLAYER_REGEN_DISABLED")
+now = now + 5
+ev("FRAME_UPDATE")
+said("pull, waiting for the tank (never attacked)", "")
+-- clip missing: DBM's voice pack stands in where it has a line
+S.missingClips, S.dbmInstalled = true, true
+S.autoAttack = true
+ev("PLAYER_ENTER_COMBAT")
+S.inMelee = false
+now = now + 10
+ev("FRAME_UPDATE")
+now = now + 0.4
+ev("FRAME_UPDATE")
+said("clip missing -> DBM VEM line", "movemelee.ogg@Master")
+S.missingClips = false
+-- switched off in Custom Options
+G.aura_env.config = { voice = true, notfacing = false }
+S.inMelee = true
+ev("FRAME_UPDATE")
+ev("UI_ERROR_MESSAGE", 254, "You are facing the wrong way!")
+said("\"Not facing\" switched off", "")
+G.aura_env.config = { voice = false }
+S.target.debuffs = { "Gouge" }
+ev("FRAME_UPDATE")
+said("all voice switched off", "")
 print(fails == 0 and "OK: all scenarios pass" or (fails .. " FAILED"))
 os.exit(fails == 0 and 0 or 1)

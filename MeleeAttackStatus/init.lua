@@ -19,6 +19,12 @@
 --                     interval without the error)
 --   EVADING / IMMUNE  your last swing was evaded / hit an immunity
 -- Threat: your threat as % of the highest on your target, and a blinking TANKING in a group when you have aggro.
+-- Voice (spoken once when it starts, like DBM; each can be switched off under Custom Options):
+--   "Out of range"   auto-attacking in combat while out of melee range for 0.3 s
+--   "Not facing"     auto-attacking while the server says you face the wrong way
+--   "Stop attacking" BREAKING CC!
+--   "Not attacking"  auto-attack stopped mid-fight and stayed off 1.5 s while the target is in melee range
+-- No voice for the rest (NO TARGET, EVADING/IMMUNE, NO CONTROL, stealth, bandage, HOLD CC, threat).
 local e = aura_env
 
 e.playerGUID = UnitGUID("player")
@@ -140,63 +146,116 @@ local function updateThreat()
     end
 end
 
--- colors (and the dim half of blinking ones)
+-- Voice alerts (DBM style: spoken once when the problem starts, on the Master channel like DBM).
+-- Clips: Interface\AddOns\ClualessWeakAuras\sounds\*.mp3 (copied from this aura's sounds/ folder; WoW only
+-- finds files that existed when the game started, so restart it once after copying). If a clip is missing,
+-- the matching DBM VEM voice line plays instead when that voice pack is installed.
+local SOUND_DIR = "Interface\\AddOns\\ClualessWeakAuras\\sounds\\"
+local VOICE = {
+    outofrange = { file = "outofrange.mp3", dbm = "movemelee" },  -- attacking in combat, target out of melee range
+    notfacing = { file = "notfacing.mp3" },                        -- swings fail because you face the wrong way
+    stopattacking = { file = "stopattacking.mp3", dbm = "stopattack" }, -- auto-attacking a CC'd target
+    notattacking = { file = "notattacking.mp3" },                  -- auto-attack dropped in combat, target in melee range
+}
+local DELAY = { outofrange = 0.3, notfacing = 0, stopattacking = 0, notattacking = 1.5 }
+local FLASH = 1.5 -- seconds an alert flashes after it starts, like a DBM special warning
+local QUIET = 3   -- an alert that ended less than this many seconds ago is not spoken again
+
+local function speak(key)
+    local c = e.config or {}
+    if c.voice == false or c[key] == false then return end
+    local v = VOICE[key]
+    local willPlay = PlaySoundFile(SOUND_DIR .. v.file, "Master")
+    if not willPlay and v.dbm then
+        PlaySoundFile("Interface\\AddOns\\DBM-VPVEM\\" .. v.dbm .. ".ogg", "Master")
+    end
+end
+
+local since, spoken, endedAt = {}, {}, {}
+-- Tracks one alert; speaks it once per occurrence and returns the time its flashing stops (nil when inactive).
+local function alert(key, active, now)
+    if not active then
+        if since[key] then endedAt[key] = now end
+        since[key], spoken[key] = nil, nil
+        return nil
+    end
+    since[key] = since[key] or now
+    local start = since[key] + DELAY[key]
+    if now < start then return nil end
+    if not spoken[key] then
+        spoken[key] = true
+        if not endedAt[key] or since[key] - endedAt[key] > QUIET then speak(key) end
+    end
+    return start + FLASH
+end
+e.Alert = alert -- for the offline test
+
+-- colors (and the dark half of blinking ones). DBM look: big Friz Quadrata, thick outline.
 local GREEN, RED, ORANGE, YELLOW, BLUE, PURPLE = "4dff66", "ff4040", "ff9900", "ffd100", "66ccff", "b380ff"
-e.segText, e.segColor, e.segDim, e.segN = {}, {}, {}, 0
-local function add(text, color, dim)
+local DARK_RED, DARK_ORANGE = "5a1010", "5a3600"
+e.segText, e.segColor, e.segDim, e.segUntil, e.segN = {}, {}, {}, {}, 0
+-- dim: blink color; untilTime: blink only until then (nil = blink for as long as it is shown)
+local function add(text, color, dim, untilTime)
     local n = e.segN + 1
     e.segN = n
-    e.segText[n], e.segColor[n], e.segDim[n] = text, color, dim or false
+    e.segText[n], e.segColor[n], e.segDim[n], e.segUntil[n] = text, color, dim or false, untilTime or false
 end
 
 function e.Refresh(allstates, now)
     if UnitIsDeadOrGhost("player")
         or not (UnitAffectingCombat("player") or e.attacking or e.shooting) then
         e.segN = 0
+        for key in pairs(VOICE) do alert(key, false, now) end
         allstates:Remove("")
         return
     end
     e.segN = 0
+    local inCombat = UnitAffectingCombat("player")
     local hostile = UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDeadOrGhost("target")
     local cc = hostile and targetCC() or nil
-    local primary
-    if HasFullControl and not HasFullControl() then
-        add("NO CONTROL", PURPLE)
-    elseif not hostile then
-        if e.shooting then add("SHOOTING", GREEN) else add("NO TARGET", ORANGE) end
-    elseif e.attacking then
-        if cc then
-            add("BREAKING CC!", RED, "5a1010")
-        else
-            add("ATTACKING", GREEN)
-            primary = true
-        end
-    elseif e.shooting then
-        add("SHOOTING", GREEN)
-    elseif UnitChannelInfo("player") == "First Aid" then
-        add("BANDAGING", BLUE)
-    elseif IsStealthed() then
-        add("STEALTHED", BLUE)
-    elseif cc then
-        add("HOLD CC", BLUE)
-    else
-        add("NOT ATTACKING", RED)
-        primary = true
-    end
 
-    if primary then
+    local state
+    if HasFullControl and not HasFullControl() then state = "nocontrol"
+    elseif not hostile then state = e.shooting and "shooting" or "notarget"
+    elseif e.attacking then state = cc and "breaking" or "attacking"
+    elseif e.shooting then state = "shooting"
+    elseif UnitChannelInfo("player") == "First Aid" then state = "bandaging"
+    elseif IsStealthed() then state = "stealthed"
+    elseif cc then state = "hold"
+    else state = "notattacking" end
+
+    local melee, outOfRange, notFacing = nil, false, false
+    if state == "attacking" or state == "notattacking" then
         local speed = UnitAttackSpeed("player") or 2
         local window = math.max(1.5, speed + 0.6)
-        local melee = inMelee(now)
-        local outOfRange = melee == false or (melee == nil and e.rangeAt and now - e.rangeAt < window)
-        if outOfRange then
-            add("OUT OF RANGE", ORANGE)
-        elseif e.facingAt and now - e.facingAt < window then
-            add("NOT FACING", ORANGE)
-        end
-        if e.attacking and e.missAt and now - e.missAt < 4 then
-            add(e.missType == "IMMUNE" and "IMMUNE" or "EVADING", YELLOW)
-        end
+        melee = inMelee(now)
+        outOfRange = melee == false or (melee == nil and e.rangeAt ~= nil and now - e.rangeAt < window)
+        notFacing = not outOfRange and e.facingAt ~= nil and now - e.facingAt < window
+    end
+
+    alert("stopattacking", state == "breaking", now)
+    local rangeFlash = alert("outofrange", state == "attacking" and inCombat and outOfRange, now)
+    local facingFlash = alert("notfacing", state == "attacking" and notFacing, now)
+    local droppedFlash = alert("notattacking",
+        state == "notattacking" and inCombat and e.droppedAt ~= nil and melee == true, now)
+
+    if state == "nocontrol" then add("NO CONTROL", PURPLE)
+    elseif state == "notarget" then add("NO TARGET", ORANGE)
+    elseif state == "breaking" then add("BREAKING CC!", RED, DARK_RED)
+    elseif state == "attacking" then add("ATTACKING", GREEN)
+    elseif state == "shooting" then add("SHOOTING", GREEN)
+    elseif state == "bandaging" then add("BANDAGING", BLUE)
+    elseif state == "stealthed" then add("STEALTHED", BLUE)
+    elseif state == "hold" then add("HOLD CC", BLUE)
+    else add("NOT ATTACKING", RED, droppedFlash and DARK_RED, droppedFlash) end
+
+    if outOfRange then
+        add("OUT OF RANGE", ORANGE, rangeFlash and DARK_ORANGE, rangeFlash)
+    elseif notFacing then
+        add("NOT FACING", ORANGE, facingFlash and DARK_ORANGE, facingFlash)
+    end
+    if state == "attacking" and e.missAt and now - e.missAt < 4 then
+        add(e.missType == "IMMUNE" and "IMMUNE" or "EVADING", YELLOW)
     end
 
     if e.threatDirty then
