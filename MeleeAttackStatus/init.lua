@@ -30,6 +30,27 @@
 -- No voice for the rest (NO TARGET, EVADING/IMMUNE, NO CONTROL, stealth, bandage, HOLD CC).
 local e = aura_env
 
+-- The game's own error feedback, which this aura replaces (each switch is under Custom Options, on by default;
+-- applied every time the aura loads, i.e. at login and /reload):
+--   hideGameErrors   the red error text in the middle of the screen ("Out of range", "Not enough rage"...).
+--                    Only the game's own errors are stopped; addon messages and yellow quest progress still show,
+--                    and this aura still sees the errors (it listens to the event itself).
+--   muteErrorSpeech  your character's spoken error lines (game setting Sound_EnableErrorSpeech).
+do
+    local c = e.config or {}
+    if c.hideGameErrors ~= false then
+        UIErrorsFrame:UnregisterEvent("UI_ERROR_MESSAGE")
+    else
+        UIErrorsFrame:RegisterEvent("UI_ERROR_MESSAGE")
+    end
+    local setCVar = (C_CVar and C_CVar.SetCVar) or SetCVar
+    if c.muteErrorSpeech ~= false then
+        setCVar("Sound_EnableErrorSpeech", "0")
+    else
+        setCVar("Sound_EnableErrorSpeech", "1")
+    end
+end
+
 e.playerGUID = UnitGUID("player")
 local _, class = UnitClass("player")
 -- Instant melee abilities only: "on next swing" abilities (Heroic Strike, Cleave, Raptor Strike, Maul) report

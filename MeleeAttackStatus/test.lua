@@ -4,6 +4,7 @@ local function readf(p) local f = assert(io.open(p)) local s = f:read("a") f:clo
 
 local now = 100
 local played = {}
+S_ui = { errors = true, cvars = {} }
 local S -- fake world
 local function reset()
   S = { combat = true, autoAttack = false, control = true, dead = false, stealth = false, channel = nil,
@@ -28,6 +29,11 @@ local G = setmetatable({
   C_UnitAuras = { GetAuraDataByIndex = function(unit, i) local n = S.target and S.target.debuffs[i] return n and { name = n } end },
   GetActionInfo = function() return nil end,
   IsActionInRange = function() return nil end,
+  UIErrorsFrame = {
+    RegisterEvent = function(_, ev) if ev == "UI_ERROR_MESSAGE" then S_ui.errors = true end end,
+    UnregisterEvent = function(_, ev) if ev == "UI_ERROR_MESSAGE" then S_ui.errors = false end end,
+  },
+  C_CVar = { SetCVar = function(name, value) S_ui.cvars[name] = value end },
   CheckInteractDistance = function(unit, index) return S.target ~= nil and S.within10 ~= false end,
   PlaySoundFile = function(path, channel)
     local file = path:match("[^\\]+$")
@@ -58,6 +64,9 @@ local function compile(src) return assert(load(src, "=aura", "t", G)) end
 local states = setmetatable({}, { __index = {
   Update = function(s, k, v) s[k] = v end, Remove = function(s, k) s[k] = nil end } })
 compile(readf(dir .. "/init.lua"))()
+assert(S_ui.errors == false, "game red errors should be unregistered by default")
+assert(S_ui.cvars.Sound_EnableErrorSpeech == "0", "error speech should be muted by default")
+print("game error text hidden and error speech muted at load                    ok")
 local trigger = compile("return " .. readf(dir .. "/trigger.lua"))()
 local text = compile("return " .. readf(dir .. "/text.lua"))()
 local function plain(s) return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
@@ -320,5 +329,11 @@ range("Hamstring unusable in stance -> Sunder Armor", false)
 S.inMelee = true
 range("defensive stance, in melee", true)
 S.stance = nil
+-- ---- both switched off in Custom Options: the game's own feedback comes back ----
+local O = setmetatable({}, { __index = G })
+O.aura_env = { config = { hideGameErrors = false, muteErrorSpeech = false } }
+assert(load(readf(dir .. "/init.lua"), "=options-off", "t", O))()
+if S_ui.errors ~= true or S_ui.cvars.Sound_EnableErrorSpeech ~= "1" then fails = fails + 1 print("FAIL: options off should restore red errors and error speech")
+else print("options off: red errors and error speech restored                        ok") end
 print(fails == 0 and "OK: all scenarios pass" or (fails .. " FAILED"))
 os.exit(fails == 0 and 0 or 1)
